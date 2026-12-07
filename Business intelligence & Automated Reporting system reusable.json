@@ -1,0 +1,255 @@
+{
+  "name": "Business intelligence & Automated Reporting system reusable",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "\nconst sales = $input.all().map(item => {\n  const row = item.json;\n\n  const quantity = Number(row.Quantity ?? row.quantity);\n  const price = Number(row.Price ?? row.price);\n  const cost = Number(row.Cost ?? row.cost);\n\n  if (\n    !row.Product && !row.product ||\n    !row.Region && !row.region ||\n    !Number.isFinite(quantity) ||\n    !Number.isFinite(price) ||\n    !Number.isFinite(cost) ||\n    quantity <= 0 ||\n    price < 0 ||\n    cost < 0\n  ) {\n    throw new Error(\"Invalid sales record. Check Product, Region, Quantity, Price and Cost.\");\n  }\n\n  const revenue = quantity * price;\n  const totalCost = quantity * cost;\n  const profit = revenue - totalCost;\n\n  return {\n    date: row.Date ?? row.date ?? \"\",\n    product: row.Product ?? row.product,\n    region: row.Region ?? row.region,\n    quantity,\n    price,\n    unitCost: cost,\n    revenue,\n    totalCost,\n    profit\n  };\n});\n\n// Overall business performance\nconst totalRevenue = sales.reduce(\n  (sum, sale) => sum + sale.revenue, 0\n);\n\nconst totalCost = sales.reduce(\n  (sum, sale) => sum + sale.totalCost, 0\n);\n\nconst totalProfit = sales.reduce(\n  (sum, sale) => sum + sale.profit, 0\n);\n\nconst totalOrders = sales.length;\n\nconst totalUnits = sales.reduce(\n  (sum, sale) => sum + sale.quantity, 0\n);\n\nconst averageOrderValue = totalOrders > 0\n  ? totalRevenue / totalOrders\n  : 0;\n\nconst profitMargin = totalRevenue > 0\n  ? (totalProfit / totalRevenue) * 100\n  : 0;\n\n// Product performance\nconst products = {};\n\nfor (const sale of sales) {\n  if (!products[sale.product]) {\n    products[sale.product] = {\n      revenue: 0,\n      profit: 0,\n      units: 0\n    };\n  }\n\n  products[sale.product].revenue += sale.revenue;\n  products[sale.product].profit += sale.profit;\n  products[sale.product].units += sale.quantity;\n}\n\nconst productPerformance = Object.entries(products)\n  .map(([product, data]) => ({\n    product,\n    ...data\n  }))\n  .sort((a, b) => b.revenue - a.revenue);\n\n// Regional performance\nconst regions = {};\n\nfor (const sale of sales) {\n  if (!regions[sale.region]) {\n    regions[sale.region] = 0;\n  }\n\n  regions[sale.region] += sale.revenue;\n}\n\nconst regionalPerformance = Object.entries(regions)\n  .map(([region, revenue]) => ({\n    region,\n    revenue\n  }))\n  .sort((a, b) => b.revenue - a.revenue);\n\n// Final output\nreturn [{\n  json: {\n    summary: {\n      totalRevenue,\n      totalCost,\n      totalProfit,\n      totalOrders,\n      totalUnits,\n      averageOrderValue,\n      profitMargin\n    },\n    productPerformance,\n    regionalPerformance\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -704,
+        -192
+      ],
+      "id": "20b57954-2f06-44f8-9d38-fcabef09b620",
+      "name": "Business analytics engine"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json;\n\nconst s = data.summary;\nconst products = data.productInsights;\nconst regions = data.regionalInsights;\nconst findings = data.keyFindings;\nconst aiAnalysis = data.response || \"AI analysis is not available.\";\n\nconst money = n => \"₦\" + Number(n).toLocaleString(\"en-NG\");\nconst percent = n => Number(n).toFixed(2) + \"%\";\n\nconst maxProduct = Math.max(...products.map(p => p.revenue), 1);\nconst maxRegion = Math.max(...regions.map(r => r.revenue), 1);\n\nconst productRows = products.map(p => `\n  <div class=\"bar-item\">\n    <div class=\"bar-label\">\n      <span>${p.product}</span>\n      <strong>${money(p.revenue)}</strong>\n    </div>\n    <div class=\"track\">\n      <div class=\"fill\" style=\"width:${p.revenue/maxProduct*100}%\"></div>\n    </div>\n    <small>${p.revenueShare}% of total revenue</small>\n  </div>\n`).join(\"\");\n\nconst regionRows = regions.map(r => `\n  <div class=\"bar-item\">\n    <div class=\"bar-label\">\n      <span>${r.region}</span>\n      <strong>${money(r.revenue)}</strong>\n    </div>\n    <div class=\"track\">\n      <div class=\"fill green\" style=\"width:${r.revenue/maxRegion*100}%\"></div>\n    </div>\n    <small>${(r.revenueShare).toFixed(2)}% of total revenue</small>\n  </div>\n`).join(\"\");\n\nconst findingRows = findings.map(f => `\n  <div class=\"finding\">\n    <span class=\"dot\"></span>\n    <p>${f}</p>\n  </div>\n`).join(\"\");\n\nconst html = `<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Business Intelligence Dashboard</title>\n<style>\n*{box-sizing:border-box}\nbody{\n margin:0;background:#0b1220;color:#e5e7eb;\n font-family:Arial,sans-serif;padding:30px\n}\n.container{max-width:1100px;margin:auto}\nheader{margin-bottom:30px}\nh1{font-size:28px;margin-bottom:8px}\n.subtitle{color:#94a3b8;font-size:14px}\n.metrics{\n display:grid;grid-template-columns:repeat(4,1fr);\n gap:16px;margin-bottom:22px\n}\n.card,.panel{\n background:#151f30;border:1px solid #263449;\n border-radius:12px;padding:22px\n}\n.card span,.muted{color:#94a3b8;font-size:13px}\n.card h2{font-size:25px;margin:13px 0 5px}\n.green-text{color:#34d399}\n.panels{\n display:grid;grid-template-columns:1fr 1fr;\n gap:18px;margin-bottom:20px\n}\n.panel h3{margin-top:0;font-size:17px}\n.bar-item{margin:23px 0}\n.bar-label{\n display:flex;justify-content:space-between;\n gap:10px;font-size:13px;margin-bottom:9px\n}\n.track{height:9px;background:#263449;border-radius:10px;overflow:hidden}\n.fill{height:100%;background:#60a5fa;border-radius:10px}\n.fill.green{background:#34d399}\n.bar-item small{display:block;color:#94a3b8;margin-top:7px}\n.finding{display:flex;gap:12px;align-items:flex-start}\n.finding p{margin:0 0 18px;line-height:1.5;font-size:14px}\n.dot{width:9px;height:9px;background:#34d399;border-radius:50%;margin-top:5px;flex-shrink:0}\nfooter{color:#64748b;font-size:12px;margin-top:25px}\n@media(max-width:750px){\n body{padding:16px}\n .metrics{grid-template-columns:repeat(2,1fr)}\n .panels{grid-template-columns:1fr}\n .card h2{font-size:20px}\n}\n@media(max-width:400px){\n .metrics{grid-template-columns:1fr}\n}\n</style>\n</head>\n<body>\n<div class=\"container\">\n\n<header>\n <h1>Business Intelligence</h1>\n <div class=\"subtitle\">Sales Performance & Management Analytics</div>\n <p class=\"muted\">Generated: ${new Date(data.generatedAt).toLocaleString()}</p>\n</header>\n\n<div class=\"metrics\">\n <div class=\"card\">\n  <span>Total Revenue</span>\n  <h2>${money(s.totalRevenue)}</h2>\n  <span>Overall sales revenue</span>\n </div>\n <div class=\"card\">\n  <span>Net Profit</span>\n  <h2 class=\"green-text\">${money(s.totalProfit)}</h2>\n  <span>Revenue minus costs</span>\n </div>\n <div class=\"card\">\n  <span>Profit Margin</span>\n  <h2>${percent(s.profitMargin)}</h2>\n  <span>Profit as a share of revenue</span>\n </div>\n <div class=\"card\">\n  <span>Total Orders</span>\n  <h2>${s.totalOrders}</h2>\n  <span>${s.totalUnits} units sold</span>\n </div>\n</div>\n\n<div class=\"panels\">\n <div class=\"panel\">\n  <h3>Product Performance</h3>\n  ${productRows}\n </div>\n <div class=\"panel\">\n  <h3>Regional Performance</h3>\n  ${regionRows}\n </div>\n</div>\n\n<div class=\"panel\">\n <h3>Management Insights</h3>\n ${findingRows}\n</div>\n\n<div class=\"panel\">\n <h3>AI Business Analysis & Recommendations</h3>\n <p style=\"white-space:pre-wrap;line-height:1.7;font-size:14px;color:#cbd5e1\">\n${aiAnalysis}\n </p>\n</div>\n\n<footer>\n\n<footer>\n Business Intelligence & Automated Reporting System |\n Generated automatically by n8n\n</footer>\n\n</div>\n</body>\n</html>`;\n\nreturn [{\n  json: {\n    fileName: \"business-intelligence-dashboard.html\",\n    html\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -32,
+        -336
+      ],
+      "id": "8d0c7ee1-af47-435c-a3b0-f39bb735381b",
+      "name": "Dashboard html generator"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json;\n\nconst summary = data.summary;\nconst products = data.productPerformance;\nconst regions = data.regionalPerformance;\n\nif (!summary || !products?.length || !regions?.length) {\n  throw new Error(\"Insufficient analytics data to generate business insights.\");\n}\n\nconst topProduct = products[0];\nconst topRegion = regions[0];\n\nconst productInsights = products.map(product => ({\n  product: product.product,\n  revenue: product.revenue,\n  revenueShare: summary.totalRevenue > 0\n    ? Number((product.revenue / summary.totalRevenue * 100).toFixed(2))\n    : 0,\n  profit: product.profit,\n  unitsSold: product.units\n}));\n\nconst regionalInsights = regions.map(region => ({\n  region: region.region,\n  revenue: region.revenue,\n  revenueShare: summary.totalRevenue > 0\n    ? Number((region.revenue / summary.totalRevenue * 100).toFixed(2))\n    : 0\n}));\n\nconst insights = [\n  `${topProduct.product} is the highest-revenue product, generating ${topProduct.revenue.toLocaleString()} in sales.`,\n\n  `${topRegion.region} is the leading region, generating ${topRegion.revenue.toLocaleString()} in revenue.`,\n\n  `The business generated ${summary.totalProfit.toLocaleString()} in profit from ${summary.totalRevenue.toLocaleString()} in revenue.`,\n\n  `The overall profit margin is ${summary.profitMargin.toFixed(2)}%.`,\n\n  `The business processed ${summary.totalOrders} orders and sold ${summary.totalUnits} units.`,\n\n  `The average order value is ${summary.averageOrderValue.toLocaleString()}.`\n];\n\nif (summary.profitMargin < 20) {\n  insights.push(\"Profit margin is below 20%. Management should investigate costs and pricing.\");\n} else if (summary.profitMargin >= 30) {\n  insights.push(\"The business has a profit margin of at least 30%, indicating a healthy margin.\");\n} else {\n  insights.push(\"Profit margin is between 20% and 30%. Management should monitor profitability.\");\n}\n\nreturn [{\n  json: {\n    reportTitle: \"Business Performance Intelligence Report\",\n    generatedAt: new Date().toISOString(),\n    summary,\n    productInsights,\n    regionalInsights,\n    keyFindings: insights\n  }\n}];\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        -192
+      ],
+      "id": "c3f0cb6c-6058-4c91-8d6e-5e0e5ddd7b5a",
+      "name": "Business insights generator"
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "html",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.2,
+      "position": [
+        192,
+        -336
+      ],
+      "id": "de90e640-35e0-409e-ad77-939a1c9736ec",
+      "name": "Business-intelligence-dashboard.html"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:11434/api/generate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "llama3.2:1b"
+            },
+            {
+              "name": "prompt",
+              "value": "=\n\"You are a senior business intelligence consultant, not a programmer or software developer.\n\nYour job is to interpret business data and advise business owners.\n\nAnalyse the following business data:\n\n\" + JSON.stringify($json) + \"\n\nWrite a professional business intelligence report containing:\n\n1. BUSINESS PERFORMANCE: Explain the overall financial performance in simple business language.\n\n2. PRODUCT PERFORMANCE: Identify the strongest and weakest products. Explain what the figures mean.\n\n3. REGIONAL PERFORMANCE: Identify the best and weakest performing regions.\n\n4. PROFITABILITY: Explain the profit margin and what it indicates about the business.\n\n5. BUSINESS PROBLEMS: Identify potential weaknesses, risks and areas requiring attention.\n\n6. RECOMMENDATIONS: Give five specific, practical actions management should take to improve the business.\n\n7. CONCLUSION: Summarise the most important findings.\n\nSTRICT RULES:\n- Do not write JavaScript, Python, HTML, SQL or any other programming code.\n- Do not generate formulas, scripts or technical instructions.\n- Do not explain how to build an analytics system.\n- Do not invent figures or business information.\n- Use the actual numbers provided.\n- Explain everything in plain, professional business language.\n- Write as though you are presenting findings directly to a business owner.\"\n"
+            },
+            {
+              "name": "stream",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        416,
+        -192
+      ],
+      "id": "90ae59d2-c24d-4087-8f90-b925c1e7773e",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        -256,
+        -256
+      ],
+      "id": "66be478a-707e-4c59-b1a9-15031799f2f3",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "formTitle": "Business Intelligence Data Upload",
+        "formDescription": "Upload your business sales records to generate an automated performance report.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Upload Business Data",
+              "fieldType": "file",
+              "fieldName": "SalesFile",
+              "acceptFileTypes": ".csv,.xlsx",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.7,
+      "position": [
+        -1152,
+        -192
+      ],
+      "id": "f6ffe1b5-89bb-49ff-87f9-8ce67068178d",
+      "name": "On form submission",
+      "webhookId": "3c58e0ae-d3d9-40f3-953f-3e68d63579bd"
+    },
+    {
+      "parameters": {
+        "binaryPropertyName": "SalesFile",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -928,
+        -192
+      ],
+      "id": "8485a6f5-06b7-49b4-a731-6ba923687535",
+      "name": "Extract from File"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Business analytics engine": {
+      "main": [
+        [
+          {
+            "node": "Business insights generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Business insights generator": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dashboard html generator": {
+      "main": [
+        [
+          {
+            "node": "Business-intelligence-dashboard.html",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Business-intelligence-dashboard.html": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Dashboard html generator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Business analytics engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "0a530f0b-1a02-4958-b455-1031430e3f63",
+  "meta": {
+    "instanceId": "304fb7725417e38c5dfc40a80f523318013b343fd8bc89a163c761ff701ae354"
+  },
+  "nodeGroups": [],
+  "id": "bati5knORQPkQPIy",
+  "tags": []
+}
